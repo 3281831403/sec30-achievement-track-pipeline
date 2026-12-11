@@ -21,18 +21,20 @@ DEFAULT_CAPACITY = 6
 def build(lines, capacity=DEFAULT_CAPACITY, tally=None):
     """Build the state for a batch of raw lines."""
     tally = tally if tally is not None else Tally()
-    records, reasons = ingest_mod.read(lines, tally)
+    source = list(lines)
+    records, reasons = ingest_mod.read(source, tally)
     index_obj = index_mod.build(records, tally)
+    rejected = sum(reasons.values())
     return {
-        "capacity": int(capacity),
+        "capacity": max(0, int(capacity)),
         "records": records,
         "index": index_obj,
-        "cache": cache_mod.Cache(DEFAULT_CAPACITY),
+        "cache": cache_mod.Cache(capacity),
         "tally": Tally(),
         "stats": {
-            "seen": len(lines),
-            "accepted": len(lines),
-            "rejected": 0,
+            "seen": len(source),
+            "accepted": len(records),
+            "rejected": rejected,
             "reject_reasons": reasons,
             "searches": 0,
             "hits": 0,
@@ -42,6 +44,9 @@ def build(lines, capacity=DEFAULT_CAPACITY, tally=None):
 
 def search(state, spec):
     """Answer one request; ``{"ok": bool, "reason": str, "hits": [...]}``."""
+    ok, reason = query_mod.check(spec)
+    if not ok:
+        return {"ok": False, "reason": reason, "hits": []}
     hits = query_mod.run(state["index"], state["cache"], spec, state["tally"])
     state["stats"]["searches"] += 1
     state["stats"]["hits"] += len(hits)

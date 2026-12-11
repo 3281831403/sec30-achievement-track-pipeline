@@ -19,10 +19,25 @@ FLOOR_MAX = 9999
 TAKE_MAX = 50
 
 
+def _is_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def check(spec):
     """Return ``(ok, reason)`` for a request; never touches any state."""
     if not isinstance(spec, dict):
         return False, "bad_spec"
+    if set(spec) != set(FIELDS):
+        return False, "bad_fields"
+    badge = spec["badge"]
+    if not isinstance(badge, str) or not _BADGE.match(badge):
+        return False, "bad_badge"
+    floor = spec["floor"]
+    if not _is_int(floor) or not 0 <= floor <= FLOOR_MAX:
+        return False, "bad_floor"
+    take = spec["take"]
+    if not _is_int(take) or not 1 <= take <= TAKE_MAX:
+        return False, "bad_take"
     return True, ""
 
 
@@ -39,9 +54,9 @@ def run(index, cache, spec, tally=None):
     tally.add(1)
     hits = []
     totals = index["totals"]
-    for player in index["boards"].get(badge, ())[:take]:
+    for player in index["boards"].get(badge, ()):
         total = totals[(badge, player)]
-        if total <= floor:
+        if total < floor:
             continue
         tally.add(1)
         hits.append({"player": player, "total": total})

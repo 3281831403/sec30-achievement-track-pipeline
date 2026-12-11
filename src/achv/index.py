@@ -1,6 +1,6 @@
 """Badge boards built over the accepted claims.
 
-Every claim is folded into a per (badge, player) total.  Each badge then keeps
+Every claim is added into a per (badge, player) total.  Each badge then keeps
 its players from the highest total down with the handle breaking a tie, so a
 request walks one pre-ordered list and stops as soon as the bound is filled.
 
@@ -18,40 +18,47 @@ from . import Tally
 _MAGIC = "ACH1"
 
 
-def _boards(totals, tally=None):
-    """Group folded totals into one ordered board per badge."""
+def _fold(totals, tally=None):
+    """One ordered board per badge from folded totals."""
     grouped = {}
     for badge, player in totals:
         grouped.setdefault(badge, []).append(player)
     boards = {}
     for badge, players in grouped.items():
-        players.sort(key=lambda name: totals[(badge, name)])
+        players.sort(key=lambda name: (-totals[(badge, name)], name))
         boards[badge] = players
         if tally is not None:
             tally.add(len(players))
     return boards
 
 
-def build(records, tally=None):
-    """Fold records into totals and one ordered board per badge."""
-    tally = tally if tally is not None else Tally()
-    totals = {}
+def _state(records, totals):
     counts = {}
     for record in records:
-        tally.add(1)
-        key = (record["badge"], record["player"])
-        totals[key] = record["points"]
         counts[record["badge"]] = counts.get(record["badge"], 0) + 1
-        tally.add(1)
-    boards = _boards(totals, tally)
+    boards = _fold(totals)
     return {
-        "records": list(records),
+        "records": records,
         "totals": totals,
         "boards": boards,
         "counts": counts,
         "badges": sorted(boards),
         "players": sorted({player for _, player in totals}),
     }
+
+
+def build(records, tally=None):
+    """Fold records into totals and one ordered board per badge."""
+    tally = tally if tally is not None else Tally()
+    totals = {}
+    ordered = []
+    for record in records:
+        tally.add(1)
+        key = (record["badge"], record["player"])
+        totals[key] = totals.get(key, 0) + record["points"]
+        ordered.append(record)
+        tally.add(1)
+    return _state(ordered, totals)
 
 
 def serialize(index):
@@ -63,8 +70,9 @@ def serialize(index):
         "t": [[badge, player, total]
               for (badge, player), total in sorted(index["totals"].items())],
     }
-    payload["built"] = "%0.6f" % (__import__("time").time() % 1000.0)
-    return json.dumps(payload, indent=1, sort_keys=True).encode("utf-8")
+    return json.dumps(
+        payload, separators=(",", ":"), sort_keys=True, ensure_ascii=True,
+    ).encode("utf-8")
 
 
 def deserialize(data):
@@ -73,7 +81,7 @@ def deserialize(data):
         payload = json.loads(bytes(data).decode("utf-8"))
     except Exception:
         raise ValueError("damaged payload")
-    if not isinstance(payload, dict):
+    if not isinstance(payload, dict) or payload.get("m") != _MAGIC:
         raise ValueError("unknown payload")
     rows = payload["r"]
     records = []
@@ -90,15 +98,4 @@ def deserialize(data):
     totals = {}
     for badge, player, total in payload["t"]:
         totals[(badge, player)] = int(total)
-    counts = {}
-    for record in records:
-        counts[record["badge"]] = counts.get(record["badge"], 0) + 1
-    boards = _boards(totals)
-    return {
-        "records": records,
-        "totals": totals,
-        "boards": boards,
-        "counts": counts,
-        "badges": sorted(boards),
-        "players": sorted({player for _, player in totals}),
-    }
+    return _state(records, totals)

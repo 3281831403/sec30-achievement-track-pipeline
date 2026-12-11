@@ -30,8 +30,8 @@ _BADGE = re.compile(r"[a-z][a-z0-9-]{2,19}\Z")
 
 
 def points_for(kind, delta, raw):
-    """Points one accepted claim is worth."""
-    return delta * KIND_WEIGHT[kind]
+    """Points one accepted claim is worth: steps times weight plus raw low bits."""
+    return delta * KIND_WEIGHT[kind] + (raw % 7)
 
 
 def read(lines, tally=None):
@@ -62,7 +62,7 @@ def judge(line):
     stamp = int(stamp_text)
     if not STAMP_LO <= stamp <= STAMP_HI:
         return None, "bad_stamp"
-    pass
+    player = player.lower()
     if not _PLAYER.match(player):
         return None, "bad_player"
     if not _BADGE.match(badge):
@@ -72,7 +72,7 @@ def judge(line):
     if not delta_text.isdigit():
         return None, "bad_delta"
     delta = int(delta_text)
-    if not 0 <= delta <= 999:
+    if not 1 <= delta <= DELTA_MAX:
         return None, "bad_delta"
     if not raw_text.isdigit():
         return None, "bad_points"
